@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>PURPLE GRABPACK PARKOUR</title>
+<style>
+body{margin:0;overflow:hidden;background:black;}
+#ui{
+position:absolute;
+top:10px;left:10px;
+color:white;
+font-family:sans-serif;
+}
+</style>
+</head>
+<body>
+<div id="ui">Click to start | WASD | SPACE | RIGHT CLICK = PURPLE HAND</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/PointerLockControls.js"></script>
+
+<script>
+let scene=new THREE.Scene();
+scene.background=new THREE.Color(0x000000);
+
+let camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,1000);
+let renderer=new THREE.WebGLRenderer();
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+
+let light=new THREE.DirectionalLight(0xffffff,1);
+light.position.set(5,10,5);
+scene.add(light);
+
+let controls=new THREE.PointerLockControls(camera,document.body);
+document.body.addEventListener("click",()=>controls.lock());
+scene.add(controls.getObject());
+
+let velocity=new THREE.Vector3();
+let direction=new THREE.Vector3();
+let canJump=false;
+let keys={};
+
+document.addEventListener("keydown",e=>keys[e.code]=true);
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+controls.getObject().position.set(0,3,0);
+
+// PLATFORMS
+let platforms=[];
+function makePlatform(x,y,z){
+let geo=new THREE.BoxGeometry(0.7,0.2,0.7);
+let mat=new THREE.MeshStandardMaterial({color:0xff3333});
+let m=new THREE.Mesh(geo,mat);
+m.position.set(x,y,z);
+scene.add(m);
+platforms.push(m);
+}
+
+for(let i=0;i<20;i++){
+makePlatform(i*2,Math.sin(i)*2,-i*3);
+}
+
+// GRAPPLE POINTS (PURPLE)
+let grapplePoints=[];
+function makeGrapple(x,y,z){
+let geo=new THREE.SphereGeometry(0.3);
+let mat=new THREE.MeshStandardMaterial({color:0xaa00ff});
+let g=new THREE.Mesh(geo,mat);
+g.position.set(x,y,z);
+scene.add(g);
+grapplePoints.push(g);
+}
+
+for(let i=0;i<10;i++){
+makeGrapple(i*4+2,4,-i*6-5);
+}
+
+// LAVA
+let lava=new THREE.Mesh(
+new THREE.BoxGeometry(500,1,500),
+new THREE.MeshStandardMaterial({color:0xff6600})
+);
+lava.position.y=-15;
+scene.add(lava);
+
+// PURPLE HAND
+document.addEventListener("contextmenu",e=>e.preventDefault());
+
+document.addEventListener("mousedown",e=>{
+if(e.button===2){ // RIGHT CLICK
+let ray=new THREE.Raycaster();
+ray.setFromCamera(new THREE.Vector2(0,0),camera);
+let hits=ray.intersectObjects(grapplePoints);
+if(hits.length>0){
+let target=hits[0].object.position;
+let player=controls.getObject().position;
+let pull=new THREE.Vector3().subVectors(target,player).normalize();
+velocity.add(pull.multiplyScalar(15));
+velocity.y=12;
+}
+}
+});
+
+let clock=new THREE.Clock();
+
+function reset(){
+controls.getObject().position.set(0,3,0);
+velocity.set(0,0,0);
+}
+
+function animate(){
+requestAnimationFrame(animate);
+let delta=clock.getDelta();
+
+velocity.y-=25*delta;
+
+direction.z=Number(keys["KeyW"])-Number(keys["KeyS"]);
+direction.x=Number(keys["KeyD"])-Number(keys["KeyA"]);
+direction.normalize();
+
+if(direction.z)controls.moveForward(direction.z*7*delta);
+if(direction.x)controls.moveRight(direction.x*7*delta);
+
+controls.getObject().position.y+=velocity.y*delta;
+
+canJump=false;
+platforms.forEach(p=>{
+let pos=controls.getObject().position;
+let py=p.position.y+0.6;
+if(Math.abs(pos.x-p.position.x)<0.5 &&
+Math.abs(pos.z-p.position.z)<0.5 &&
+pos.y<py && pos.y>py-1){
+velocity.y=0;
+pos.y=py;
+canJump=true;
+}
+});
+
+if(keys["Space"]&&canJump) velocity.y=10;
+
+if(controls.getObject().position.y<-10) reset();
+
+renderer.render(scene,camera);
+}
+
+animate();
+
+window.addEventListener("resize",()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
